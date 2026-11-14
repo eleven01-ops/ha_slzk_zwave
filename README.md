@@ -1,0 +1,334 @@
+# Slzk-zwave — SLZK 智能家居 Home Assistant 集成
+
+将 SLZK 智能家居云平台（smarthome.lloong.com）接入 Home Assistant（以下简称 HA），
+在 HA 内统一展示情景列表与 Z-Wave 设备，并支持直接控制。
+
+- **集成名称（domain）**：`slzk_zwave`，UI 显示名 **Slzk-zwave**
+- **语言**：Python
+- **最低 HA 版本**：2024.3.0（兼容 2024.3 ~ 2026.1+，已针对 HA 2026.1.3 实测核对 API）
+
+---
+
+## 1. 功能特性
+
+- **账号登录**：添加集成时输入手机号 + 密码登录，登录成功后自动保存 `logincookie` 至本机
+- **会话自动续期**：任何接口返回 `resultCode=10012`（Session 已过期）时，自动用保存的账号重新登录并重试一次
+- **登录框自动弹出**：自动重登录仍失败（如密码被修改）时，HA 自动弹出重新登录框（reauth），并提示具体错误（用户名或密码错误 / 用户已被锁定 / 用户不存在）
+- **情景列表实体**：每个情景生成一个 Button 实体，仅保留"执行"操作
+- **设备列表实体**：同一 `devicedbid` 下的所有逻辑设备（多通道、多传感器）聚合为 **一台 HA 设备**，各操作实体挂在该设备详情页下
+- **设备刷新按钮**：每台设备及情景列表的详情页各有一个"刷新"按钮，按下立即拉取云端最新状态并更新全部实体
+- **支持设备类型**：开关、窗帘、可调灯、门锁、空调控制器、门窗磁、移动感应、温度计、亮度计、湿度计、烟感，以及各设备的电池电量
+- **定时轮询**：默认每 60 秒刷新一次状态，可在集成选项中修改
+
+---
+
+## 2. 目录结构
+
+```
+Ha-zawe-plus/
+├── need.md                        # 原始需求文档
+├── README.md                      # 本说明文档
+├── hacs.json                      # HACS 自定义仓库配置
+└── custom_components/
+    └── slzk_zwave/                # 集成本体（整个目录放入 HA 即可）
+        ├── manifest.json          # 集成声明（config_flow: true → 可被搜索到）
+        ├── __init__.py            # 入口：客户端 + 数据协调器 + 平台装载
+        ├── config_flow.py         # 添加集成时的登录框 / 重新认证框 / 选项
+        ├── const.py               # 常量、接口地址、错误码
+        ├── api.py                 # SLZK 云接口客户端（登录、Cookie、10012 自动重登）
+        ├── coordinator.py         # 定时拉取情景/设备数据，按 devicedbid 聚合分组
+        ├── base.py                # 实体基类（device_info 聚合、公共属性）
+        ├── button.py              # 情景执行按钮
+        ├── switch.py              # 开关
+        ├── light.py               # 可调灯
+        ├── cover.py               # 窗帘
+        ├── lock.py                # 门锁
+        ├── climate.py             # 空调控制器
+        ├── sensor.py              # 温度/亮度/湿度/电池电量
+        ├── binary_sensor.py       # 移动感应/门窗磁/烟感
+        ├── strings.json           # 配置流程文案（英文）
+        └── translations/
+            └── zh-Hans.json       # 配置流程文案（中文）
+```
+
+---
+
+## 3. 安装：让 Home Assistant 识别本集成的方案
+
+### 3.0 原理（为什么能被"搜索到"）
+
+HA 启动时会扫描配置目录下 `custom_components/<domain>/manifest.json`，
+只有 `manifest.json` 中声明了 `"config_flow": true` 的集成，才会出现在
+**设置 → 设备与服务 → 添加集成** 的搜索列表中（可按显示名 "Slzk-zwave" 或
+domain "slzk_zwave" 搜索到）。本集成的 manifest.json 已声明该字段。
+
+> ⚠️ 关键点：`manifest.json` 必须位于 `custom_components/slzk_zwave/` 目录下，
+> 且目录名（`slzk_zwave`）必须与 manifest 中的 `domain` 完全一致。
+
+以下 6 种方案任选其一：
+
+### 方案一：手动复制（最直接，所有安装形态通用）
+
+1. 把本仓库中的 `custom_components/slzk_zwave` 整个文件夹复制到 HA 配置目录的
+   `custom_components` 下：
+
+   | 安装形态 | 配置目录示例 |
+   |---------|-------------|
+   | HAOS / Supervised | `/config/custom_components/`（通过 Samba/SSH 插件访问） |
+   | Docker (homeassistant 镜像) | `/path/to/your/config/custom_components/` |
+   | Core (Python venv) | `~/.homeassistant/custom_components/` |
+
+2. 确认最终路径为：`<配置目录>/custom_components/slzk_zwave/manifest.json`
+3. **重启 Home Assistant**
+4. 设置 → 设备与服务 → 添加集成 → 搜索 `slzk`，即可看到 **Slzk-zwave**
+
+### 方案二：HACS 自定义仓库（推荐长期使用，便于更新）
+
+1. 把本目录（含 `hacs.json`）推送到 GitHub / Gitee 仓库
+2. HA 中打开 HACS → 集成 → 右上角 `⋮` → **自定义存储库**
+3. 填入仓库 URL，类别选择 **集成**
+4. 在 HACS 中搜索并安装 **Slzk-zwave**，按提示重启 HA
+5. 后续仓库更新后可一键升级
+
+### 方案三：软链接（开发调试，改动即时生效）
+
+适用于 HA Core 或与源码在同一台机器的场景：
+
+```bash
+ln -s /path/to/Ha-zawe-plus/custom_components/slzk_zwave \
+      /config/custom_components/slzk_zwave
+```
+
+### 方案四：Docker 卷挂载
+
+在 `docker run` 或 `docker-compose.yml` 中挂载集成目录：
+
+```yaml
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    volumes:
+      - ./ha-config:/config
+      # 挂载集成目录（宿主机路径按实际修改）
+      - /path/to/Ha-zawe-plus/custom_components/slzk_zwave:/config/custom_components/slzk_zwave
+```
+
+### 方案五：HAOS 通过插件上传
+
+HAOS 无法直接 ssh 到容器时：
+
+1. Supervisor → 附加组件商店 → 安装 **Samba share** 或 **SSH & Web Terminal** 插件
+2. 通过 Samba 网络共享（`\\<HA的IP>\config`）或 Web Terminal 上传
+3. 上传至 `config/custom_components/slzk_zwave/`
+
+### 方案六：一键脚本安装
+
+在 HA 宿主机上执行：
+
+```bash
+#!/usr/bin/env bash
+# 将本仓库的集成安装到 HA 配置目录（按实际路径修改 HA_CONFIG）
+HA_CONFIG="/config"
+TARGET="${HA_CONFIG}/custom_components/slzk_zwave"
+mkdir -p "${HA_CONFIG}/custom_components"
+cp -r ./custom_components/slzk_zwave "${TARGET}"
+echo "已安装到 ${TARGET}，请重启 Home Assistant"
+```
+
+### 安装后验证
+
+1. **开发者工具 → YAML → 检查配置**：无报错（自定义集成本身不写 YAML）
+2. 添加集成搜索 `slzk` 或 `Slzk-zwave`，能看到集成卡片
+3. 若搜不到，按以下顺序排查：
+   - 确认文件在 `<配置目录>/custom_components/slzk_zwave/manifest.json`
+   - 确认已**重启 HA**（改文件后必须重启，HA 不热加载新集成）
+   - 查看日志 `设置 → 系统 → 日志` 中是否有 `slzk_zwave` 相关报错（如 manifest 格式错误）
+   - 确认 HA 版本 ≥ 2024.7.0
+
+---
+
+## 4. 使用说明
+
+### 4.1 添加集成（登录）
+
+1. **设置 → 设备与服务 → 添加集成 → 搜索 "Slzk-zwave"**
+2. 输入手机号与密码，点击提交
+3. 登录失败会停留在登录框并提示具体原因：
+   - `10010` 用户名或密码错误
+   - `10011` 用户已被锁定
+   - `10016` 用户不存在
+4. 登录成功后，集成会创建情景按钮与设备实体
+
+### 4.2 凭据与 Cookie 存储（use.json）
+
+登录成功后，集成会在 **HA 配置目录** 下生成 `use.json`，内容如下：
+
+```json
+{
+  "phonenumber": "15612341234",
+  "password": "123456",
+  "logincookie": "{\"tokenid\":2681484,\"securitytoken\":\"...\",\"Usertoken\":\"...\"}"
+}
+```
+
+- 每次登录成功（含自动重登录、重新认证）都会更新该文件
+- 所有接口调用都会把 `logincookie` 解析为 Cookie 请求头（`tokenid`/`securitytoken`/`Usertoken`）
+- 删除 `use.json` 后，下次刷新会自动重新登录并重建该文件
+
+### 4.3 实体
+
+- **情景**：`button.xxx`，点按即执行对应情景
+- **设备**：同一 `devicedbid` 的实体聚合为同一台设备，进入设备详情页即可看到该设备下所有可操作实体（如某网关的"按键1""按键2"两个开关 + 感应器的温度/湿度/亮度/移动实体）
+- **刷新按钮**：每台设备详情页都有一个"`{设备名} 刷新`"按钮（情景列表设备也有一个"`SLZK 情景列表 刷新`"），按下立即重新拉取云端数据并更新该设备下所有实体的状态；拉取失败会弹出通知说明原因
+
+### 4.4 修改轮询间隔
+
+集成卡片 → `⋮` → **重新配置 / 选项** → 修改"状态刷新间隔（秒）"，默认 60 秒，最小 5 秒。
+
+---
+
+## 5. 实体映射表
+
+| 云端 logicdevicetype | HA 平台 | 实体类型 | 支持操作 |
+|---------------------|---------|---------|---------|
+| scene（情景列表） | button | Button | 执行情景 |
+| switch | switch | Switch | 开 / 关 |
+| dimmer | light | Light | 开 / 关 / 亮度(0~99) |
+| curtain | cover | Cover | 开 / 关 / 开合度(0~99) |
+| lock | lock | Lock | 开锁(doorlockopen) / 落锁(doorlockclose) |
+| aircondition | climate | Climate | 开关 / 模式 / 目标温度 / 风速 |
+| motion | binary_sensor | 移动感应 | 只读（on/tamper=检测到） |
+| doorwindowsensor | binary_sensor | 门窗磁 | 只读（on=打开） |
+| smokesensor | binary_sensor | 烟感 | 只读 |
+| temperaturesensor | sensor | 温度计 | 只读 |
+| luminancesensor | sensor | 亮度计 | 只读（Lux/%） |
+| humiditysensor | sensor | 湿度计 | 只读（%/g/m³） |
+| 任意含 batterypercentage（按设备去重，每台设备 1 个） | sensor | 电池电量 | 只读（诊断类） |
+| —（每台聚合设备 1 个 + 情景列表 1 个，非云端逻辑设备） | button | 刷新按钮 | 按下立即刷新云端数据并更新实体 |
+
+说明：
+
+- **情景实体**只保留"执行"操作（Button 按下即调用 `scene/get` 接口并携带 `scenedbid` 表单参数）
+- **设备聚合**：以 `devicedbid` 为设备唯一标识；同一设备下按 `(devicedbid, channelid, logicdevicetype)` 生成实体，多通道开关各自独立
+- **无效数据防护**：温度 `-300`、湿度/亮度负值等哨兵值显示为"未知"，不影响其他属性
+- 移动感应的状态字段兼容云端拼写变体 `statuts` / `status`
+- `scenepanel`（情景面板）与 `camera`（摄像头）无对应操作接口，暂不生成实体
+- 每个实体的属性中附带 `battery_percentage`、`is_fault` 等原始信息
+
+### 设备操作命令映射
+
+| 设备类型 | 操作 | 接口 command 参数 |
+|---------|------|------------------|
+| switch | 开 / 关 | `{"operation":"open"}` / `{"operation":"close"}` |
+| dimmer | 开 / 关 / 亮度 | `{"operation":"open"}` / `{"operation":"close"}` / `{"operation":"open","value":0~99}` |
+| curtain | 开 / 关 / 开合度 | 同上（value 为打开百分比 0~99） |
+| aircondition | 开 / 关 | `{"mode":1,"power":5}` / `{"mode":1,"power":0}` |
+| | 模式 | `{"mode":N}`（1制热 2制冷 3自动 6通风 8抽湿） |
+| | 温度 | `{"mode":N,"temperature":T}` |
+| | 风速 | `{"fan":N}`（0自动 1低 5中 3高） |
+| lock | 开锁 / 落锁 | `{"operation":"doorlockopen"}` / `{"operation":"doorlockclose"}` |
+
+---
+
+## 6. 登录与会话机制
+
+```
+┌────────────────────────────────────────────────────────────┐
+│  接口调用（带 Cookie: tokenid/securitytoken/Usertoken）      │
+│                    │                                       │
+│        resultCode=10012（Session 过期）？                   │
+│          ┌─否──→ 返回结果                                    │
+│          └─是──→ 自动重新登录（use.json 中的账号密码）        │
+│                    │                                       │
+│              登录成功？─是──→ 更新 use.json 中的 logincookie  │
+│                    │          用新 Cookie 重试原请求         │
+│                    └─否──→ 抛 ConfigEntryAuthFailed         │
+│                             └──→ HA 自动弹出重新登录框(reauth)│
+│                                  用户输入后重试，失败继续弹框  │
+└────────────────────────────────────────────────────────────┘
+```
+
+- **登录接口**：`POST /iremote/phoneuser/login`，固定参数 `countrycode=86`、`language=zh_CN`、`platform=24`，仅 `phonenumber`、`password` 由用户输入
+- **Cookie 来源**：登录返回的 `logincookie`（JSON 字符串），每次登录成功都会更新
+- **列表接口**：`POST /iremote/scene/get`（情景）、`POST /iremote/logicdevice/get`（设备）
+- **执行接口**：`POST /iremote/scene/get`（带 `scenedbid` 表单参数，按需求文档定义）、`POST /iremote/device/operate`（`zwavedeviceid`、`channel`、`command`）
+
+---
+
+## 7. 错误码参考
+
+### 登录接口
+
+| resultCode | 含义 |
+|-----------|------|
+| 0 | 成功 |
+| 10010 | 用户名或密码错误 |
+| 10011 | 用户已被锁定 |
+| 10016 | 用户不存在 |
+| 其他 | 错误 |
+
+### 情景执行接口
+
+| resultCode | 含义 |
+|-----------|------|
+| 0 | 成功 |
+| 10012 | Session 已过期（自动重登录后重试） |
+| 30546 | 没有定义联动 |
+| 其他 | 错误 |
+
+### 设备操作接口
+
+| resultCode | 含义 |
+|-----------|------|
+| 0 | 成功 |
+| 10012 | Session 已过期（自动重登录后重试） |
+| 30300 | 无效的 token |
+| 30311 / 10023 | 找不到指定的设备 |
+| 30312 | 网关离线 |
+| 30021 | 不支持的设备类型 |
+| 10022 | 没有权限 |
+| 10006 | 设备超时 |
+| 10024 | 设备没有响应 |
+| 30514 | 禁止远程开锁 |
+| 其他 | 错误 |
+
+操作失败时，HA 会以通知形式显示上述中文错误信息。
+
+---
+
+## 8. 常见问题（FAQ）
+
+**Q1：添加集成时搜索不到 Slzk-zwave？**
+A：确认 `manifest.json` 在 `custom_components/slzk_zwave/` 下且已重启 HA；确认 HA 版本 ≥ 2024.7.0；查看系统日志有无 manifest 解析报错。
+
+**Q2：登录一直提示失败？**
+A：确认手机号/密码正确；确认 HA 所在网络可访问 `https://smarthome.lloong.com`（如服务器在境外网络环境需检查出口网络）。
+
+**Q3：实体显示"不可用"？**
+A：通常是网络不通或会话过期且重登录失败。查看日志 `设置 → 系统 → 日志` 中 `custom_components.slzk_zwave` 的记录；若弹出重新登录框，输入新密码即可恢复。
+
+**Q4：use.json 在哪里？可以换账号吗？**
+A：在 HA 配置目录根下（如 `/config/use.json`）。换账号请直接删除集成后重新添加；或删除 use.json 后等待自动重登录（会使用已保存的账号，如需换号请走重新认证流程）。
+
+**Q5：传感器数值显示为"未知"？**
+A：云端返回了无效哨兵值（如温度 -300、湿度 -1），集成会屏蔽为未知；设备 `isfault=true` 时属正常现象。
+
+**Q6：如何查看详细调试日志？**
+A：在 HA 的 `configuration.yaml` 中加入：
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.slzk_zwave: debug
+```
+
+重启后日志中会输出每次接口调用与 10012 重登录的过程。
+
+---
+
+## 9. 安全提示
+
+- `use.json` 与 HA 的配置条目中会**明文保存密码**（需求要求），请妥善保护 HA 配置目录的访问权限
+- `logincookie` 等同于登录凭证，请勿将 use.json 泄露给他人
+- 删除集成不会自动删除 use.json，如需彻底清除请手动删除该文件

@@ -1,0 +1,10 @@
+{
+  "domain": "slzk_zwave",
+  "name": "Slzk-zwave",
+  "config_flow": true,
+  "homeassistant": "2024.3.0",
+  "iot_class": "cloud_polling",
+  "loggers": ["custom_components.slzk_zwave"],
+  "requirements": [],
+  "version": "1.2.0"
+}

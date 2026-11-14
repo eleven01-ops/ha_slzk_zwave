@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SLZK Login",
+        "description": "Enter the phone number and password of your SLZK smart home account.",
+        "data": {
+          "phonenumber": "Phone number",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "SLZK Re-authentication",
+        "description": "The session has expired or the credentials have changed. Please enter your phone number and password again.",
+        "data": {
+          "phonenumber": "Phone number",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid username or password",
+      "user_locked": "User is locked",
+      "user_not_found": "User does not exist",
+      "cannot_connect": "Login failed, please check the network and try again"
+    },
+    "abort": {
+      "already_configured": "This phone number is already configured",
+      "reauth_successful": "Re-authentication succeeded",
+      "reauth_failed": "Re-authentication failed"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SLZK Options",
+        "data": {
+          "update_interval": "Status refresh interval (seconds)"
+        }
+      }
+    }
+  }
+}
