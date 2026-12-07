@@ -11,6 +11,7 @@ BASE_URL = "https://smarthome.lloong.com"
 # 接口路径
 LOGIN_PATH = "/iremote/phoneuser/login"
 SCENE_GET_PATH = "/iremote/scene/get"
+SCENE_LAUNCHSCENE_PATH = "/iremote/scene/launchscene"
 LOGICDEVICE_GET_PATH = "/iremote/logicdevice/get"
 DEVICE_OPERATE_PATH = "/iremote/device/operate"
 

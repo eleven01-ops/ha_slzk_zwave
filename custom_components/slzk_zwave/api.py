@@ -20,6 +20,7 @@ from .const import (
     RC_SESSION_EXPIRED,
     RC_SUCCESS,
     SCENE_GET_PATH,
+    SCENE_LAUNCHSCENE_PATH,
     USER_FILE,
 )
 
@@ -179,7 +180,7 @@ class SlzkApiClient:
         """执行情景。"""
         form = aiohttp.FormData()
         form.add_field("scenedbid", str(scenedbid))
-        data = await self._request(SCENE_GET_PATH, form)
+        data = await self._request(SCENE_LAUNCHSCENE_PATH, form)
         code = data.get("resultCode")
         if code != RC_SUCCESS:
             message = SCENE_ERROR_MESSAGES.get(code, f"情景执行失败(错误码:{code})")
