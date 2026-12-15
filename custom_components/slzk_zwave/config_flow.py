@@ -6,7 +6,8 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, OptionsFlow
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
+from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -154,9 +155,28 @@ class SlzkConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(config_entry) -> OptionsFlow:
         return SlzkOptionsFlow(config_entry)
 
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+        """显式声明支持选项流，确保集成卡片上出现"配置"入口。
+
+        基类的默认判定是比对 async_get_options_flow 是否被重写，
+        为兼容不同 HA 版本（2024.3 ~ 2026.1+）的判定差异，这里直接返回 True。
+        """
+        return True
+
 
 class SlzkOptionsFlow(OptionsFlow):
     """集成选项：状态轮询间隔等。"""
+
+    def __init__(self, config_entry: ConfigEntry) -> None:
+        try:
+            # 新版本 HA（2024.12+）：OptionsFlow 构造函数接受 config_entry
+            super().__init__(config_entry)
+        except TypeError:
+            # 旧版本（如 2024.3）：OptionsFlow 无参构造，config_entry 由流管理器注入
+            super().__init__()
+            self.config_entry = config_entry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None

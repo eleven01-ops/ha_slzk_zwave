@@ -23,7 +23,7 @@ CONF_PHONENUMBER = "phonenumber"
 CONF_PASSWORD = "password"
 CONF_UPDATE_INTERVAL = "update_interval"
 
-DEFAULT_UPDATE_INTERVAL = 60  # 秒
+DEFAULT_UPDATE_INTERVAL = 15  # 秒（后台定时轮询，可在集成选项中修改）
 MIN_UPDATE_INTERVAL = 5
 
 # 登录接口固定参数（只有手机号、密码由用户输入）

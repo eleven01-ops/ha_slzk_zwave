@@ -34,6 +34,7 @@
     "step": {
       "init": {
         "title": "SLZK 集成选项",
+        "description": "集成会在后台定时从 SLZK 云端拉取数据并自动刷新所有实体状态（无需手动刷新按钮），在此设置轮询间隔。",
         "data": {
           "update_interval": "状态刷新间隔（秒）"
         }

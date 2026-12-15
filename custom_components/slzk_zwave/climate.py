@@ -25,7 +25,7 @@ except ImportError:
     from homeassistant.components.climate.const import FAN_ON as FAN_AUTO
 
 from .api import SlzkApiError
-from .base import SlzkBaseEntity, to_number
+from .base import SlzkBaseEntity, from_celsius, to_celsius, to_number
 from .const import DOMAIN, TYPE_AC, TYPE_AIRCONDITION
 from .coordinator import SlzkCoordinator
 
@@ -73,6 +73,13 @@ HVAC_TO_TEMP_PROP = {
     HVACMode.HEAT: "hottemperature",
     HVACMode.COOL: "coldtemperature",
     HVACMode.DRY: "drytemperature",
+}
+
+# 各 HVAC 模式对应的温度单位属性名
+HVAC_TO_SCALE_PROP = {
+    HVACMode.HEAT: "hottemperaturescale",
+    HVACMode.COOL: "coldtemperaturescale",
+    HVACMode.DRY: "drytemperaturescale",
 }
 
 # rm 码库AC：acstate.model 值 → HVAC 模式（码库值统一大写，与空调属性返回值一致）
@@ -145,19 +152,15 @@ class SlzkClimate(SlzkBaseEntity, ClimateEntity):
 
     @property
     def temperature_unit(self) -> str:
-        scale = str(
-            self._prop("roomtemperaturescale")
-            or self._prop("coldtemperaturescale")
-            or "C"
-        ).upper()
-        return UnitOfTemperature.FAHRENHEIT if scale == "F" else UnitOfTemperature.CELSIUS
+        # 统一显示摄氏度（云端为华氏度时在读取/下发时换算）
+        return UnitOfTemperature.CELSIUS
 
     @property
     def current_temperature(self) -> float | None:
         value = to_number(self._prop("roomtemperature"))
         if value is None or value <= -100:
             return None
-        return value
+        return to_celsius(value, self._prop("roomtemperaturescale"))
 
     @property
     def target_temperature(self) -> float | None:
@@ -167,7 +170,8 @@ class SlzkClimate(SlzkBaseEntity, ClimateEntity):
         value = to_number(self._prop(prop))
         if value is None or value <= -100:
             return None
-        return value
+        scale = self._prop(HVAC_TO_SCALE_PROP.get(self.hvac_mode))
+        return to_celsius(value, scale)
 
     @property
     def hvac_mode(self) -> HVACMode:
@@ -205,10 +209,13 @@ class SlzkClimate(SlzkBaseEntity, ClimateEntity):
         if temperature is None:
             return
         mode = self.hvac_mode if self.hvac_mode != HVACMode.OFF else HVACMode.HEAT
+        # HA 界面温度为摄氏度，下发前换算回设备上报的单位
+        scale = self._prop(HVAC_TO_SCALE_PROP.get(mode))
+        device_value = from_celsius(float(temperature), scale)
         await self._operate(
             {
                 "mode": HVAC_TO_MODE_CODE.get(mode, 1),
-                "temperature": int(round(float(temperature))),
+                "temperature": int(round(device_value)),
             }
         )
 

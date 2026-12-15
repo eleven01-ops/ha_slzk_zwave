@@ -13,7 +13,7 @@ from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .base import SlzkBaseEntity, display_name, to_number
+from .base import SlzkBaseEntity, display_name, to_celsius, to_number
 from .const import DOMAIN, TYPE_HUMIDITY, TYPE_LUMINANCE, TYPE_TEMPERATURE
 from .coordinator import SlzkCoordinator
 
@@ -72,16 +72,24 @@ class SlzkTemperatureSensor(SlzkBaseEntity, SensorEntity):
 
     @property
     def native_value(self) -> float | None:
-        return _valid_temperature(self._prop("temperature"))
+        raw = _valid_temperature(self._prop("temperature"))
+        if raw is None:
+            return None
+        # 统一显示摄氏度：云端为华氏度时换算
+        return to_celsius(raw, self._prop("temperaturescale"))
 
     @property
     def native_unit_of_measurement(self) -> str | None:
-        scale = str(self._prop("temperaturescale") or "C").upper()
-        return (
-            UnitOfTemperature.FAHRENHEIT
-            if scale == "F"
-            else UnitOfTemperature.CELSIUS
-        )
+        # 固定摄氏度显示（显式指定可避免跟随 HA 的英制单位偏好）
+        return UnitOfTemperature.CELSIUS
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attrs = super().extra_state_attributes
+        attrs["temperature_scale"] = str(
+            self._prop("temperaturescale") or "C"
+        ).upper()
+        return attrs
 
 
 class SlzkLuminanceSensor(SlzkBaseEntity, SensorEntity):

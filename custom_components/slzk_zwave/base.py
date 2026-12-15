@@ -38,6 +38,23 @@ def parse_on_off(
     return None
 
 
+def to_celsius(value: Any, scale: Any) -> float | None:
+    """把云端温度值按 scale（C/F）统一换算为摄氏度。"""
+    number = to_number(value)
+    if number is None:
+        return None
+    if str(scale or "").strip().upper() == "F":
+        return (number - 32) * 5 / 9
+    return number
+
+
+def from_celsius(value: float, scale: Any) -> float:
+    """把摄氏度换算回云端设备的温度单位（scale 为 F 时转华氏度）。"""
+    if str(scale or "").strip().upper() == "F":
+        return value * 9 / 5 + 32
+    return value
+
+
 def display_name(device: dict[str, Any], suffix: str) -> str:
     """逻辑设备原始名称 + 类型后缀（区分同设备的多个传感器）。"""
     raw_name = device.get("name") or f"设备{device.get('devicedbid')}"

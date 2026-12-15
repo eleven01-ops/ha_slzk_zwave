@@ -34,6 +34,7 @@
     "step": {
       "init": {
         "title": "SLZK Options",
+        "description": "The integration polls the SLZK cloud in the background and refreshes all entities automatically (no manual refresh buttons). Set the polling interval below.",
         "data": {
           "update_interval": "Status refresh interval (seconds)"
         }
