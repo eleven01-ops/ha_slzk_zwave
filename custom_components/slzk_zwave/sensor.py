@@ -62,6 +62,8 @@ class SlzkTemperatureSensor(SlzkBaseEntity, SensorEntity):
     """温度计。"""
 
     _attr_device_class = SensorDeviceClass.TEMPERATURE
+    # 强制前端按 °C 显示：即使 HA 单位制偏好为英制（°F），也不做自动换算
+    _attr_suggested_unit_of_measurement = UnitOfTemperature.CELSIUS
 
     def __init__(self, coordinator: SlzkCoordinator, device: dict[str, Any]) -> None:
         super().__init__(coordinator, device)
