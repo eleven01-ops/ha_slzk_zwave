@@ -19,8 +19,8 @@ from .const import (
     LOGIN_PATH,
     RC_SESSION_EXPIRED,
     RC_SUCCESS,
+    RM_OPERATE_PATH,
     SCENE_GET_PATH,
-    SCENE_LAUNCHSCENE_PATH,
     USER_FILE,
 )
 
@@ -46,6 +46,30 @@ OPERATE_ERROR_MESSAGES = {
     10006: "设备超时",
     10024: "设备没有响应",
     30514: "禁止远程开锁",
+}
+
+# rm 设备操作接口（/device/rmoperate）错误码 → 提示信息
+RM_OPERATE_ERROR_MESSAGES = {
+    30300: "无效的token",
+    30311: "找不到指定的设备",
+    10022: "没有权限",
+    30021: "不支持的设备类型",
+    30660: "红外码不存在",
+    70000: "未知错误",
+    30315: "参数错误",
+    70001: "设备离线",
+    70002: "设备不存在",
+    70003: "请求格式不对",
+    70004: "设备已经复位",
+    70005: "指令错误",
+    70006: "token失效",
+    70007: "签名非法",
+    70008: "其他错误",
+    70009: "值越界",
+    70010: "功能不支持",
+    70011: "无法理解",
+    70012: "服务器不可用",
+    70013: "设备网络超时",
 }
 
 # 情景执行接口错误码 → 提示信息
@@ -180,7 +204,7 @@ class SlzkApiClient:
         """执行情景。"""
         form = aiohttp.FormData()
         form.add_field("scenedbid", str(scenedbid))
-        data = await self._request(SCENE_LAUNCHSCENE_PATH, form)
+        data = await self._request(SCENE_GET_PATH, form)
         code = data.get("resultCode")
         if code != RC_SUCCESS:
             message = SCENE_ERROR_MESSAGES.get(code, f"情景执行失败(错误码:{code})")
@@ -198,6 +222,21 @@ class SlzkApiClient:
         code = data.get("resultCode")
         if code != RC_SUCCESS:
             message = OPERATE_ERROR_MESSAGES.get(code, f"设备操作失败(错误码:{code})")
+            raise SlzkApiError(message)
+
+    async def operate_rm_device(
+        self, rmremoteid: int, command: dict[str, Any]
+    ) -> None:
+        """rm 设备操作（红外转发器：TV/自学习AC 功能键、码库AC 空调控制）。"""
+        form = aiohttp.FormData()
+        form.add_field("rmremoteid", str(rmremoteid))
+        form.add_field("command", json.dumps(command))
+        data = await self._request(RM_OPERATE_PATH, form)
+        code = data.get("resultCode")
+        if code != RC_SUCCESS:
+            message = RM_OPERATE_ERROR_MESSAGES.get(
+                code, f"设备操作失败(错误码:{code})"
+            )
             raise SlzkApiError(message)
 
     def _user_file_path(self) -> str:

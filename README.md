@@ -18,6 +18,9 @@
 - **设备列表实体**：同一 `devicedbid` 下的所有逻辑设备（多通道、多传感器）聚合为 **一台 HA 设备**，各操作实体挂在该设备详情页下
 - **设备刷新按钮**：每台设备及情景列表的详情页各有一个"刷新"按钮，按下立即拉取云端最新状态并更新全部实体
 - **支持设备类型**：开关、窗帘、可调灯、门锁、空调控制器、门窗磁、移动感应、温度计、亮度计、湿度计、烟感，以及各设备的电池电量
+- **rm 红外转发器**（`marjortype=rm`）：
+  - **TV / 自学习AC**（`logicdevicetype=TV`）：按云端 `allfunction` 功能键列表，每个功能生成一个 Button 实体（电源、静音、音量±、频道±、数字键等），按下即发送对应红外功能
+  - **码库AC**（`logicdevicetype=AC`）：映射为 Climate 空调实体，支持开关、模式、风速、设定温度，能力取自 `acstate`，状态取自 `status`
 - **定时轮询**：默认每 60 秒刷新一次状态，可在集成选项中修改
 
 ---
@@ -38,12 +41,12 @@ Ha-zawe-plus/
         ├── api.py                 # SLZK 云接口客户端（登录、Cookie、10012 自动重登）
         ├── coordinator.py         # 定时拉取情景/设备数据，按 devicedbid 聚合分组
         ├── base.py                # 实体基类（device_info 聚合、公共属性）
-        ├── button.py              # 情景执行按钮
+        ├── button.py              # 情景执行按钮 + rm TV/自学习AC 功能键按钮
         ├── switch.py              # 开关
         ├── light.py               # 可调灯
         ├── cover.py               # 窗帘
         ├── lock.py                # 门锁
-        ├── climate.py             # 空调控制器
+        ├── climate.py             # 空调控制器 + rm 码库AC
         ├── sensor.py              # 温度/亮度/湿度/电池电量
         ├── binary_sensor.py       # 移动感应/门窗磁/烟感
         ├── strings.json           # 配置流程文案（英文）
@@ -204,6 +207,8 @@ echo "已安装到 ${TARGET}，请重启 Home Assistant"
 | luminancesensor | sensor | 亮度计 | 只读（Lux/%） |
 | humiditysensor | sensor | 湿度计 | 只读（%/g/m³） |
 | 任意含 batterypercentage（按设备去重，每台设备 1 个） | sensor | 电池电量 | 只读（诊断类） |
+| TV（marjortype=rm，含自学习AC） | button | 功能键按钮（每个 allfunction 功能 1 个） | 发送功能键（CustomFunctionControl） |
+| AC（marjortype=rm，码库AC） | climate | 空调 | 开关 / 模式 / 风速 / 设定温度（ACControl） |
 | —（每台聚合设备 1 个 + 情景列表 1 个，非云端逻辑设备） | button | 刷新按钮 | 按下立即刷新云端数据并更新实体 |
 
 说明：
@@ -214,6 +219,8 @@ echo "已安装到 ${TARGET}，请重启 Home Assistant"
 - 移动感应的状态字段兼容云端拼写变体 `statuts` / `status`
 - `scenepanel`（情景面板）与 `camera`（摄像头）无对应操作接口，暂不生成实体
 - 每个实体的属性中附带 `battery_percentage`、`is_fault` 等原始信息
+- **rm TV/自学习AC**：云端只返回功能键列表（`allfunction`），无状态反馈，故每个功能键生成为 Button；功能键显示名内置中文映射（power→电源、volume_up→音量+ 等），未识别的功能键按原名显示
+- **rm 码库AC**：可选模式/风速/温度范围由 `acstate` 能力列表决定；空调参数值按空调属性返回值（大写，如 `COLD`/`HIGH`/`ON`）原样下发，未上报的字段用能力列表第一个可用值兜底
 
 ### 设备操作命令映射
 
@@ -227,6 +234,8 @@ echo "已安装到 ${TARGET}，请重启 Home Assistant"
 | | 温度 | `{"mode":N,"temperature":T}` |
 | | 风速 | `{"fan":N}`（0自动 1低 5中 3高） |
 | lock | 开锁 / 落锁 | `{"operation":"doorlockopen"}` / `{"operation":"doorlockclose"}` |
+| TV（rm） | 功能键 | `{"operation":"CustomFunctionControl","func":{"function":"power"}}`（function 取 allfunction 中的功能名） |
+| 码库AC（rm） | 控制 | `{"operation":"ACControl","acstate":{"powerState":"ON","model":"COLD","windSpeed":"HIGH","fixedTargetTemperature":26}}`（参数值为空调属性返回的原始值） |
 
 ---
 
@@ -251,7 +260,7 @@ echo "已安装到 ${TARGET}，请重启 Home Assistant"
 - **登录接口**：`POST /iremote/phoneuser/login`，固定参数 `countrycode=86`、`language=zh_CN`、`platform=24`，仅 `phonenumber`、`password` 由用户输入
 - **Cookie 来源**：登录返回的 `logincookie`（JSON 字符串），每次登录成功都会更新
 - **列表接口**：`POST /iremote/scene/get`（情景）、`POST /iremote/logicdevice/get`（设备）
-- **执行接口**：`POST /iremote/scene/get`（带 `scenedbid` 表单参数，按需求文档定义）、`POST /iremote/device/operate`（`zwavedeviceid`、`channel`、`command`）
+- **执行接口**：`POST /iremote/scene/get`（带 `scenedbid` 表单参数，按需求文档定义）、`POST /iremote/device/operate`（`zwavedeviceid`、`channel`、`command`）、`POST /iremote/device/rmoperate`（`rmremoteid`、`command`，rm 红外转发器专用）
 
 ---
 
@@ -290,6 +299,34 @@ echo "已安装到 ${TARGET}，请重启 Home Assistant"
 | 10006 | 设备超时 |
 | 10024 | 设备没有响应 |
 | 30514 | 禁止远程开锁 |
+| 其他 | 错误 |
+
+### rm 设备操作接口（/device/rmoperate）
+
+| resultCode | 含义 |
+|-----------|------|
+| 0 | 成功 |
+| 10012 | Session 已过期（自动重登录后重试） |
+| 30300 | 无效的 token |
+| 30311 | 找不到指定的设备 |
+| 10022 | 没有权限 |
+| 30021 | 不支持的设备类型 |
+| 30660 | 红外码不存在 |
+| 30315 | 参数错误 |
+| 70000 | 未知错误 |
+| 70001 | 设备离线 |
+| 70002 | 设备不存在 |
+| 70003 | 请求格式不对 |
+| 70004 | 设备已经复位 |
+| 70005 | 指令错误 |
+| 70006 | token 失效 |
+| 70007 | 签名非法 |
+| 70008 | 其他错误 |
+| 70009 | 值越界（如空调设置温度超出 16~30 度） |
+| 70010 | 功能不支持（如红外码不存在） |
+| 70011 | 无法理解 |
+| 70012 | 服务器不可用 |
+| 70013 | 设备网络超时 |
 | 其他 | 错误 |
 
 操作失败时，HA 会以通知形式显示上述中文错误信息。
@@ -332,3 +369,60 @@ logger:
 - `use.json` 与 HA 的配置条目中会**明文保存密码**（需求要求），请妥善保护 HA 配置目录的访问权限
 - `logincookie` 等同于登录凭证，请勿将 use.json 泄露给他人
 - 删除集成不会自动删除 use.json，如需彻底清除请手动删除该文件
+
+---
+
+## 10. 图标说明（icon 放在哪里）
+
+本集成共涉及三类图标，放置位置各不相同：
+
+### 10.1 实体图标（推荐做法，不需要放任何图片文件）
+
+实体的图标在**代码**中通过 `_attr_icon` 属性指定，直接使用 HA 内置的
+**MDI 图标名**（`mdi:xxx`），HA 前端自动渲染，无需放置图片文件。
+本集成已为 rm 设备实体配置好图标：
+
+| 实体 | 图标定义位置 | 当前图标 |
+|------|------------|---------|
+| rm TV/自学习AC 功能键按钮 | `button.py` 中的 `TV_FUNCTION_ICONS` / `DIGIT_ICONS` 字典 | `mdi:power`、`mdi:volume-plus`、`mdi:numeric-0-circle` …（未识别的功能键为 `mdi:remote`） |
+| rm 码库AC 空调 | `climate.py` 中的 `SlzkRmAcClimate._attr_icon` | `mdi:air-conditioner` |
+
+更换方法：修改上述字典/属性中的 MDI 图标名 → **重启 HA** 生效。
+（图标名列表可在 https://pictogrammers.com/library/mdi/ 查询；修改后先确保图标名在
+HA 前端已收录，否则显示空白图标。）
+
+### 10.2 集成品牌图标（放在集成目录内，需放置图片文件）
+
+在 HA 的"添加集成"列表、设备厂商信息等处展示的**品牌图标**，需要把图片文件
+放到集成目录内（与 `manifest.json` 同级）：
+
+```
+custom_components/slzk_zwave/
+├── icon.png       # 256×256，集成列表中显示的方形图标
+├── icon@2x.png    # 512×512，高清屏用
+├── logo.png       # 品牌 logo（设备详情页等处）
+└── logo@2x.png    # 高清屏用 logo
+```
+
+放置后重启 HA 生效。如果没有这些文件，HA 使用默认占位图标。
+
+### 10.3 自定义图片图标（放在 HA 的 www 目录）
+
+如果希望某个实体显示自定义图片（而非 MDI 图标），把图片放到 HA 配置目录的
+`www/` 下，然后通过 `/local/` 路径引用：
+
+```
+<HA配置目录>/www/images/my_tv_icon.png   ← 图片放这里
+```
+
+引用方式（在实体类的 `__init__` 中设置）：
+
+```python
+self._attr_entity_picture = "/local/images/my_tv_icon.png"
+```
+
+`www/` 目录下的文件会被 HA 以 `http://<HA地址>:8123/local/...` 直接访问。
+
+> 小结：**改实体图标 → 改代码里的 `_attr_icon`（MDI 名）**；
+> **换集成品牌图标 → 在集成目录放 `icon.png`/`logo.png` 系列文件**；
+> **用自定义图片 → 放 `www/` 目录并用 `/local/` 引用**。

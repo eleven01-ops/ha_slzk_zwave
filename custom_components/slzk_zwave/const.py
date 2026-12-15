@@ -11,9 +11,9 @@ BASE_URL = "https://smarthome.lloong.com"
 # 接口路径
 LOGIN_PATH = "/iremote/phoneuser/login"
 SCENE_GET_PATH = "/iremote/scene/get"
-SCENE_LAUNCHSCENE_PATH = "/iremote/scene/launchscene"
 LOGICDEVICE_GET_PATH = "/iremote/logicdevice/get"
 DEVICE_OPERATE_PATH = "/iremote/device/operate"
+RM_OPERATE_PATH = "/iremote/device/rmoperate"
 
 # 本地凭据文件（位于 HA 配置目录下）
 USER_FILE = "use.json"
@@ -48,6 +48,8 @@ TYPE_TEMPERATURE = "temperaturesensor"
 TYPE_LUMINANCE = "luminancesensor"
 TYPE_HUMIDITY = "humiditysensor"
 TYPE_SMOKE = "smokesensor"
+TYPE_AC = "AC"
+TYPE_TV = "TV"
 
 # 本集成注册的实体平台
 PLATFORMS = [

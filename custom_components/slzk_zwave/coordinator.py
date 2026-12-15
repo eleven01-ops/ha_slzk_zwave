@@ -47,7 +47,8 @@ def process_logicdevices(
                 "devicedbid": devicedbid,
                 "name": item.get("name") or item.get("deviceid") or str(devicedbid),
                 "deviceid": item.get("deviceid") or "",
-                "majortype": item.get("majortype") or "",
+                # 注意：云端字段名是 marjortype（带 r），不是 majortype
+                "majortype": item.get("marjortype") or "",
             }
     return list(entities.values()), groups
 
