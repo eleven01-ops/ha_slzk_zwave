@@ -172,22 +172,23 @@ class SlzkConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class SlzkOptionsFlow(OptionsFlow):
-    """集成选项：状态轮询间隔等。"""
+    """集成选项：显示当前登录账号、切换账号、状态轮询间隔。"""
 
     def __init__(self, config_entry: ConfigEntry) -> None:
+        # HA 各版本基类构造签名不一，且 2024.12+ 起 OptionsFlow.config_entry
+        # 是只读 property（依赖 hass/handler，构造期不可用、不可赋值），
+        # 因此统一把配置条目保存到私有属性，由步骤函数读取 self._entry。
         try:
-            # 新版本 HA（2024.12+）：OptionsFlow 构造函数接受 config_entry
             super().__init__(config_entry)
         except TypeError:
-            # 旧版本（如 2024.3）：OptionsFlow 无参构造，config_entry 由流管理器注入
             super().__init__()
-            self.config_entry = config_entry
+        self._entry = config_entry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> Any:
         """集成选项：显示当前登录账号、切换账号、状态轮询间隔。"""
-        entry = self.config_entry
+        entry = self._entry
         errors: dict[str, str] = {}
         if user_input is not None:
             new_phone = str(user_input.get(CONF_PHONENUMBER) or "").strip()

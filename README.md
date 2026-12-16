@@ -167,7 +167,7 @@ echo "已安装到 ${TARGET}，请重启 Home Assistant"
 
 ```json
 {
-  "phonenumber": "12312341234",
+  "phonenumber": "15612341234",
   "password": "123456",
   "logincookie": "{\"tokenid\":2681484,\"securitytoken\":\"...\",\"Usertoken\":\"...\"}"
 }
