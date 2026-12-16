@@ -7,7 +7,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -47,6 +47,17 @@ def _auth_error_key(code: int | None) -> str:
     return "cannot_connect"
 
 
+async def _test_login(hass: HomeAssistant, phonenumber: str, password: str) -> None:
+    """调用登录接口验证账号，成功后自动将 logincookie 写入 use.json。"""
+    client = SlzkApiClient(
+        hass,
+        async_get_clientsession(hass),
+        phonenumber,
+        password,
+    )
+    await client.login()
+
+
 class SlzkConfigFlow(ConfigFlow, domain=DOMAIN):
     """Slzk-zwave 配置流程：第一步为账号登录。"""
 
@@ -54,13 +65,7 @@ class SlzkConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _test_login(self, phonenumber: str, password: str) -> None:
         """调用登录接口验证账号，成功后自动将 logincookie 写入 use.json。"""
-        client = SlzkApiClient(
-            self.hass,
-            async_get_clientsession(self.hass),
-            phonenumber,
-            password,
-        )
-        await client.login()
+        await _test_login(self.hass, phonenumber, password)
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -181,18 +186,60 @@ class SlzkOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> Any:
+        """集成选项：显示当前登录账号、切换账号、状态轮询间隔。"""
+        entry = self.config_entry
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            new_phone = str(user_input.get(CONF_PHONENUMBER) or "").strip()
+            new_password = str(user_input.get(CONF_PASSWORD) or "")
+            if bool(new_phone) != bool(new_password):
+                errors["base"] = "account_incomplete"
+            elif new_phone:
+                # 切换账号：先向云端验证新账号（成功即写入 use.json），
+                # 再更新配置条目数据；更新监听器会同步运行时客户端凭据与
+                # cookie 并立即用新账号刷新实体
+                try:
+                    await _test_login(self.hass, new_phone, new_password)
+                except SlzkAuthError as exc:
+                    errors["base"] = _auth_error_key(exc.code)
+                except SlzkApiError:
+                    errors["base"] = "cannot_connect"
+                else:
+                    self.hass.config_entries.async_update_entry(
+                        entry,
+                        data={
+                            **entry.data,
+                            CONF_PHONENUMBER: new_phone,
+                            CONF_PASSWORD: new_password,
+                        },
+                    )
+            if not errors:
+                return self.async_create_entry(
+                    title="",
+                    data={CONF_UPDATE_INTERVAL: user_input[CONF_UPDATE_INTERVAL]},
+                )
+        current_phone = str(entry.data.get(CONF_PHONENUMBER) or "未设置")
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
-                    vol.Optional(
+                    vol.Required(
                         CONF_UPDATE_INTERVAL,
-                        default=self.config_entry.options.get(
-                            CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
+                        default=(
+                            user_input[CONF_UPDATE_INTERVAL]
+                            if user_input
+                            else entry.options.get(
+                                CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
+                            )
                         ),
                     ): vol.All(vol.Coerce(int), vol.Range(min=MIN_UPDATE_INTERVAL, max=86400)),
+                    vol.Optional(
+                        CONF_PHONENUMBER,
+                        default=user_input.get(CONF_PHONENUMBER, "") if user_input else "",
+                    ): str,
+                    vol.Optional(CONF_PASSWORD, default=""): PASSWORD_SELECTOR,
                 }
             ),
+            description_placeholders={"current_phone": current_phone},
+            errors=errors,
         )

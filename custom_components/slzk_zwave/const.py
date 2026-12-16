@@ -38,6 +38,7 @@ RC_USER_NOT_FOUND = 10016
 
 # 逻辑设备类型
 TYPE_SWITCH = "switch"
+TYPE_MECHANICAL_ARM = "mechanicalarm"
 TYPE_CURTAIN = "curtain"
 TYPE_DIMMER = "dimmer"
 TYPE_LOCK = "lock"

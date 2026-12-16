@@ -34,11 +34,20 @@
     "step": {
       "init": {
         "title": "SLZK Options",
-        "description": "The integration polls the SLZK cloud in the background and refreshes all entities automatically (no manual refresh buttons). Set the polling interval below.",
+        "description": "Current account: {current_phone}\n\nTo switch accounts, fill in a new phone number and password together; leave both empty otherwise.\n\nThe integration polls the SLZK cloud in the background and refreshes all entities automatically (no manual refresh buttons). Set the polling interval below.",
         "data": {
-          "update_interval": "Status refresh interval (seconds)"
+          "update_interval": "Status refresh interval (seconds)",
+          "phonenumber": "New phone number (for account switching)",
+          "password": "New password (for account switching)"
         }
       }
+    },
+    "error": {
+      "account_incomplete": "Fill in both the phone number and password to switch accounts",
+      "invalid_auth": "Invalid username or password",
+      "user_locked": "User is locked",
+      "user_not_found": "User does not exist",
+      "cannot_connect": "Login failed, please check the network and try again"
     }
   }
 }
